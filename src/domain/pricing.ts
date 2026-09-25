@@ -1,4 +1,4 @@
-import type { InvoiceLine, Product } from './types'
+import type { CartItem, InvoiceLine, Product, Totals } from './types'
 
 export const unitNetCents = (product: Product): number =>
   product.priceCents - product.discountCents
@@ -25,3 +25,16 @@ export const calculateLine = (product: Product, quantity: number): InvoiceLine =
     totalCents: subtotalCents + vatCents,
   }
 }
+
+export const calculateTotals = (lines: Totals[]): Totals =>
+  lines.reduce<Totals>(
+    (acc, line) => ({
+      subtotalCents: acc.subtotalCents + line.subtotalCents,
+      vatCents: acc.vatCents + line.vatCents,
+      totalCents: acc.totalCents + line.totalCents,
+    }),
+    { subtotalCents: 0, vatCents: 0, totalCents: 0 },
+  )
+
+export const calculateCartTotals = (items: CartItem[]): Totals =>
+  calculateTotals(items.map((item) => calculateLine(item.product, item.quantity)))
