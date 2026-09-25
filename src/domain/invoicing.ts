@@ -1,6 +1,6 @@
 import { calculateLine, calculateTotals, unitNetCents } from './pricing'
 import { DEFAULT_INVOICE_RULES } from './types'
-import type { CartItem, Invoice, InvoiceLine, InvoiceRules, Order } from './types'
+import type { CartItem, Invoice, InvoiceLine, InvoiceRules, Order, Product } from './types'
 
 interface PendingItem extends CartItem {
   index: number
@@ -12,8 +12,13 @@ interface OpenInvoice {
   quantities: Map<number, number>
 }
 
-const toUnitAmount = (item: CartItem): number =>
-  unitNetCents(item.product) * (100 + item.product.vatRate)
+const toUnitAmount = (product: Product): number =>
+  unitNetCents(product) * (100 + product.vatRate)
+
+export const exceedsInvoiceLimit = (
+  product: Product,
+  rules: InvoiceRules = DEFAULT_INVOICE_RULES,
+): boolean => toUnitAmount(product) > rules.maxInvoiceTotalCents * 100
 
 const mergeItems = (items: CartItem[]): CartItem[] => {
   const merged = new Map<string, CartItem>()
@@ -41,7 +46,7 @@ export const splitIntoInvoices = (
   const pending: PendingItem[] = mergeItems(items).map((item, index) => ({
     ...item,
     index,
-    unitAmount: toUnitAmount(item),
+    unitAmount: toUnitAmount(item.product),
   }))
 
   const invoices: Omit<Invoice, 'number'>[] = []

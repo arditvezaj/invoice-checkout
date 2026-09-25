@@ -5,15 +5,14 @@ import { unitNetCents } from '../domain/pricing'
 import type { Product } from '../domain/types'
 import { unitLabel } from '../domain/units'
 import { useCart } from '../state/cartContext'
-
-const MAX_QUANTITY = 9999
+import { isValidQuantity, MAX_QUANTITY } from '../state/cartReducer'
 
 export const ProductCard = ({ product }: { product: Product }) => {
   const { items, addItem } = useCart()
   const [quantity, setQuantity] = useState('1')
 
   const parsed = Number(quantity)
-  const isValid = Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_QUANTITY
+  const isValid = isValidQuantity(parsed)
   const inCart = items.find((item) => item.product.id === product.id)?.quantity ?? 0
   const hasDiscount = product.discountCents > 0
 

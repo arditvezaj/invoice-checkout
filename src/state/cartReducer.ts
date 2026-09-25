@@ -13,7 +13,10 @@ export type CartAction =
 
 export const initialCartState: CartState = { items: [] }
 
-const isValidQuantity = (quantity: number) => Number.isInteger(quantity) && quantity > 0
+export const MAX_QUANTITY = 9999
+
+export const isValidQuantity = (quantity: number) =>
+  Number.isInteger(quantity) && quantity > 0 && quantity <= MAX_QUANTITY
 
 const withoutProduct = (items: CartItem[], productId: string) =>
   items.filter((item) => item.product.id !== productId)
@@ -29,7 +32,7 @@ export const cartReducer = (state: CartState, action: CartAction): CartState => 
       return {
         items: state.items.map((item) =>
           item.product.id === action.product.id
-            ? { ...item, quantity: item.quantity + action.quantity }
+            ? { ...item, quantity: Math.min(item.quantity + action.quantity, MAX_QUANTITY) }
             : item,
         ),
       }
