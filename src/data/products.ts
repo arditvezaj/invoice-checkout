@@ -1,22 +1,22 @@
-import { toCents } from '../domain/money'
+import { toMoney } from '../domain/money'
 import type { CartItem, Product, ProductUnit } from '../domain/types'
 
-const product = (
-  id: string,
+const product = <Id extends string>(
+  id: Id,
   name: string,
   price: number,
   vatRate: number,
   options: { discount?: number; unit?: ProductUnit } = {},
-): Product => ({
+): Product & { id: Id } => ({
   id,
   name,
-  priceCents: toCents(price),
-  discountCents: toCents(options.discount ?? 0),
+  price: toMoney(price),
+  discount: toMoney(options.discount ?? 0),
   vatRate,
   unit: options.unit ?? 'piece',
 })
 
-export const PRODUCTS: Product[] = [
+export const PRODUCTS = [
   product('water', 'Bottle of Water', 0.25, 8),
   product('chips', 'Chips', 2.4, 8),
   product('tv', 'TV', 760, 22),
@@ -39,9 +39,11 @@ export const PRODUCTS: Product[] = [
   product('aluminum-foil', 'Aluminum Foil', 1.12, 8),
   product('razor', 'Razor', 8.1, 8),
   product('lotion', 'Lotion', 12, 22),
-]
+] as const
 
-const SCENARIO_QUANTITIES: Record<string, number> = {
+type ProductId = (typeof PRODUCTS)[number]['id']
+
+const SCENARIO_QUANTITIES = {
   water: 240,
   chips: 38,
   tv: 1,
@@ -64,9 +66,9 @@ const SCENARIO_QUANTITIES: Record<string, number> = {
   'aluminum-foil': 21,
   razor: 51,
   lotion: 205,
-}
+} satisfies Record<ProductId, number>
 
 export const SCENARIO_CART: CartItem[] = PRODUCTS.map((item) => ({
   product: item,
-  quantity: SCENARIO_QUANTITIES[item.id] ?? 0,
-})).filter((item) => item.quantity > 0)
+  quantity: SCENARIO_QUANTITIES[item.id],
+}))

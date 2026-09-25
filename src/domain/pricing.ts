@@ -1,40 +1,37 @@
-import type { CartItem, InvoiceLine, Product, Totals } from './types'
+import type { CartItem, LineItem, Money, Product, Totals } from './types'
 
-export const unitNetCents = (product: Product): number =>
-  product.priceCents - product.discountCents
+const vatOf = (net: Money, vatRate: number): Money => Math.round((net * vatRate) / 100)
 
-export const unitTotalCents = (product: Product): number =>
-  (unitNetCents(product) * (100 + product.vatRate)) / 100
+export const unitNet = (product: Product): Money => product.price - product.discount
 
-export const calculateLine = (product: Product, quantity: number): InvoiceLine => {
+export const unitTotal = (product: Product): Money => {
+  const net = unitNet(product)
+  return net + vatOf(net, product.vatRate)
+}
+
+export const calculateLine = (product: Product, quantity: number): LineItem => {
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new RangeError(`Quantity must be a positive integer, got ${quantity}`)
   }
-  if (product.discountCents < 0 || product.discountCents > product.priceCents) {
+  if (product.discount < 0 || product.discount > product.price) {
     throw new RangeError(`Invalid discount for product "${product.name}"`)
   }
 
-  const subtotalCents = quantity * unitNetCents(product)
-  const vatCents = (subtotalCents * product.vatRate) / 100
+  const subtotal = quantity * unitNet(product)
+  const vat = vatOf(subtotal, product.vatRate)
 
-  return {
-    product,
-    quantity,
-    subtotalCents,
-    vatCents,
-    totalCents: subtotalCents + vatCents,
-  }
+  return { product, quantity, subtotal, vat, total: subtotal + vat }
 }
+
+export const calculateLines = (items: CartItem[]): LineItem[] =>
+  items.map((item) => calculateLine(item.product, item.quantity))
 
 export const calculateTotals = (lines: Totals[]): Totals =>
   lines.reduce<Totals>(
     (acc, line) => ({
-      subtotalCents: acc.subtotalCents + line.subtotalCents,
-      vatCents: acc.vatCents + line.vatCents,
-      totalCents: acc.totalCents + line.totalCents,
+      subtotal: acc.subtotal + line.subtotal,
+      vat: acc.vat + line.vat,
+      total: acc.total + line.total,
     }),
-    { subtotalCents: 0, vatCents: 0, totalCents: 0 },
+    { subtotal: 0, vat: 0, total: 0 },
   )
-
-export const calculateCartTotals = (items: CartItem[]): Totals =>
-  calculateTotals(items.map((item) => calculateLine(item.product, item.quantity)))

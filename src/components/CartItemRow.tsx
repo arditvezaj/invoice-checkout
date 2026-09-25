@@ -1,24 +1,26 @@
 import { useState } from 'react'
 import { formatMoney } from '../domain/money'
-import { calculateLine, unitNetCents } from '../domain/pricing'
-import type { CartItem } from '../domain/types'
+import { unitNet } from '../domain/pricing'
+import type { LineItem } from '../domain/types'
 import { unitLabel } from '../domain/units'
-import { useCart } from '../state/cartContext'
-import { isValidQuantity, MAX_QUANTITY } from '../state/cartReducer'
+import { useCartActions } from '../state/cartContext'
+import { isValidQuantity, MAX_QUANTITY, parseQuantity } from '../state/cartReducer'
+import { Button } from './Button'
 
 const stepButton =
-  'h-8 w-8 text-lg leading-none text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40'
+  'h-8 w-8 text-lg leading-none text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40'
 
-export const CartItemRow = ({ item }: { item: CartItem }) => {
-  const { setQuantity, removeItem } = useCart()
+export const CartItemRow = ({ line }: { line: LineItem }) => {
+  const { setQuantity, removeItem } = useCartActions()
   const [draft, setDraft] = useState<string | null>(null)
-  const { product, quantity } = item
-  const line = calculateLine(product, quantity)
+  const { product, quantity, subtotal } = line
+  const isDraftInvalid =
+    draft !== null && draft.trim() !== '' && !isValidQuantity(parseQuantity(draft))
 
   const handleChange = (value: string) => {
     setDraft(value)
-    const parsed = Number(value)
-    if (value.trim() !== '' && isValidQuantity(parsed)) setQuantity(product.id, parsed)
+    const parsed = parseQuantity(value)
+    if (isValidQuantity(parsed)) setQuantity(product.id, parsed)
   }
 
   return (
@@ -27,10 +29,10 @@ export const CartItemRow = ({ item }: { item: CartItem }) => {
         <div className="min-w-0">
           <p className="truncate font-medium">{product.name}</p>
           <p className="text-xs text-gray-500">
-            {formatMoney(unitNetCents(product))} / {unitLabel(product.unit)} · VAT {product.vatRate}%
+            {formatMoney(unitNet(product))} / {unitLabel(product.unit)} · VAT {product.vatRate}%
           </p>
         </div>
-        <p className="shrink-0 font-medium">{formatMoney(line.subtotalCents)}</p>
+        <p className="shrink-0 font-medium">{formatMoney(subtotal)}</p>
       </div>
 
       <div className="mt-2 flex items-center justify-between">
@@ -51,7 +53,8 @@ export const CartItemRow = ({ item }: { item: CartItem }) => {
             onChange={(event) => handleChange(event.target.value)}
             onBlur={() => setDraft(null)}
             aria-label={`Quantity of ${product.name} in cart`}
-            className="h-8 w-14 border-x border-gray-300 text-center text-sm focus:outline-none"
+            aria-invalid={isDraftInvalid}
+            className="h-8 w-14 border-x border-gray-300 text-center text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none focus:ring-inset aria-invalid:bg-red-50 aria-invalid:text-red-700"
           />
           <button
             type="button"
@@ -63,13 +66,14 @@ export const CartItemRow = ({ item }: { item: CartItem }) => {
             +
           </button>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="text"
           onClick={() => removeItem(product.id)}
-          className="text-xs font-medium text-red-600 hover:underline"
+          aria-label={`Remove ${product.name}`}
+          className="text-red-600"
         >
           Remove
-        </button>
+        </Button>
       </div>
     </li>
   )

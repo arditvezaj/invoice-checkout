@@ -1,20 +1,27 @@
-import { useState } from 'react'
+import { memo, useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { formatMoney } from '../domain/money'
-import { unitNetCents } from '../domain/pricing'
+import { unitNet } from '../domain/pricing'
 import type { Product } from '../domain/types'
 import { unitLabel } from '../domain/units'
-import { useCart } from '../state/cartContext'
-import { isValidQuantity, MAX_QUANTITY } from '../state/cartReducer'
+import { useCartActions } from '../state/cartContext'
+import { isValidQuantity, MAX_QUANTITY, parseQuantity } from '../state/cartReducer'
+import { Button } from './Button'
 
-export const ProductCard = ({ product }: { product: Product }) => {
-  const { items, addItem } = useCart()
+interface ProductCardProps {
+  product: Product
+  inCart: number
+}
+
+const ProductCardView = ({ product, inCart }: ProductCardProps) => {
+  const { addItem } = useCartActions()
   const [quantity, setQuantity] = useState('1')
+  const messageId = useId()
 
-  const parsed = Number(quantity)
+  const parsed = parseQuantity(quantity)
   const isValid = isValidQuantity(parsed)
-  const inCart = items.find((item) => item.product.id === product.id)?.quantity ?? 0
-  const hasDiscount = product.discountCents > 0
+  const showError = quantity.trim() !== '' && !isValid
+  const hasDiscount = product.discount > 0
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -34,14 +41,12 @@ export const ProductCard = ({ product }: { product: Product }) => {
       <p className="text-sm text-gray-500">per {unitLabel(product.unit)}</p>
 
       <div className="mt-3 flex flex-wrap items-baseline gap-2">
-        <span className="text-xl font-bold">{formatMoney(unitNetCents(product))}</span>
+        <span className="text-xl font-bold">{formatMoney(unitNet(product))}</span>
         {hasDiscount && (
           <>
-            <span className="text-sm text-gray-400 line-through">
-              {formatMoney(product.priceCents)}
-            </span>
+            <span className="text-sm text-gray-400 line-through">{formatMoney(product.price)}</span>
             <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700">
-              −{formatMoney(product.discountCents)}
+              −{formatMoney(product.discount)}
             </span>
           </>
         )}
@@ -49,25 +54,31 @@ export const ProductCard = ({ product }: { product: Product }) => {
 
       <form onSubmit={handleSubmit} className="mt-auto flex gap-2 pt-4">
         <input
-          type="number"
-          min={1}
-          max={MAX_QUANTITY}
-          step={1}
+          type="text"
+          inputMode="numeric"
           value={quantity}
           onChange={(event) => setQuantity(event.target.value)}
           aria-label={`Quantity of ${product.name}`}
-          className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+          aria-invalid={showError}
+          aria-describedby={messageId}
+          className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none aria-invalid:border-red-500"
         />
-        <button
-          type="submit"
-          disabled={!isValid}
-          className="flex-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button type="submit" size="sm" disabled={!isValid} className="flex-1">
           Add to cart
-        </button>
+        </Button>
       </form>
 
-      <p className="mt-2 h-4 text-xs text-blue-600">{inCart > 0 && `${inCart} in cart`}</p>
+      <p
+        id={messageId}
+        aria-live="polite"
+        className={`mt-2 h-4 text-xs ${showError ? 'text-red-600' : 'text-blue-600'}`}
+      >
+        {showError
+          ? `Whole number from 1 to ${MAX_QUANTITY.toLocaleString('en-US')}`
+          : inCart > 0 && `${inCart} in cart`}
+      </p>
     </li>
   )
 }
+
+export const ProductCard = memo(ProductCardView)

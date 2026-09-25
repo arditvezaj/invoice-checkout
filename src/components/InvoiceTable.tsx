@@ -1,10 +1,9 @@
-import { exceedsInvoiceLimit } from '../domain/invoicing'
+import { DEFAULT_INVOICE_RULES, exceedsInvoiceLimit } from '../domain/invoicing'
 import { formatAmount, formatMoney, formatNumber } from '../domain/money'
-import { DEFAULT_INVOICE_RULES } from '../domain/types'
 import type { Invoice } from '../domain/types'
 import { unitLabel } from '../domain/units'
 
-const cell = 'border border-gray-300 px-3 py-2'
+const cell = 'border border-gray-300 px-2 py-1.5 sm:px-3 sm:py-2'
 const numberCell = `${cell} text-right`
 
 export const InvoiceTable = ({ invoice }: { invoice: Invoice }) => {
@@ -12,36 +11,34 @@ export const InvoiceTable = ({ invoice }: { invoice: Invoice }) => {
     invoice.lines.length === 1 && exceedsInvoiceLimit(invoice.lines[0].product)
 
   const totals = [
-    { label: 'Subtotal', cents: invoice.subtotalCents },
-    { label: 'VAT', cents: invoice.vatCents },
-    { label: 'Total', cents: invoice.totalCents },
+    { label: 'Subtotal', amount: invoice.subtotal },
+    { label: 'VAT', amount: invoice.vat },
+    { label: 'Total', amount: invoice.total },
   ]
 
   return (
-    <div className="overflow-x-auto bg-white shadow-sm">
-      <table className="w-full min-w-[560px] border-collapse text-sm">
+    <div className="overflow-x-auto bg-white shadow-sm break-inside-avoid print:mb-6 print:overflow-visible print:shadow-none">
+      <table className="w-full min-w-[480px] border-collapse text-xs sm:min-w-[560px] sm:text-sm">
+        <caption className="border border-b-0 border-gray-300 bg-gray-50 px-2 py-1.5 text-left text-base font-semibold sm:px-3 sm:py-2">
+          Invoice {invoice.number}
+          {isSingleProduct && (
+            <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+              Single product over {formatMoney(DEFAULT_INVOICE_RULES.maxInvoiceTotal, 0)}
+            </span>
+          )}
+        </caption>
         <thead>
-          <tr>
-            <th colSpan={6} className={`${cell} bg-gray-50 text-left text-base font-semibold`}>
-              Invoice {invoice.number}
-              {isSingleProduct && (
-                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-                  Single product over {formatMoney(DEFAULT_INVOICE_RULES.maxInvoiceTotalCents, 0)}
-                </span>
-              )}
-            </th>
-          </tr>
           <tr className="font-semibold">
-            <th className={`${cell} text-left`}>Description</th>
-            <th className={numberCell}>QTY</th>
-            <th className={numberCell}>Price</th>
-            <th className={numberCell}>Discount</th>
-            <th className={numberCell}>VAT</th>
-            <th className={`${cell} text-left`}>Total</th>
+            <th scope="col" className={`${cell} text-left`}>Description</th>
+            <th scope="col" className={numberCell}>QTY</th>
+            <th scope="col" className={numberCell}>Price</th>
+            <th scope="col" className={numberCell}>Discount</th>
+            <th scope="col" className={numberCell}>VAT</th>
+            <th scope="col" className={`${cell} text-left`}>Total</th>
           </tr>
         </thead>
         <tbody>
-          {invoice.lines.map(({ product, quantity, subtotalCents, vatCents, totalCents }) => (
+          {invoice.lines.map(({ product, quantity, subtotal, vat, total }) => (
             <tr key={product.id}>
               <td className={cell}>
                 {product.name}
@@ -50,27 +47,27 @@ export const InvoiceTable = ({ invoice }: { invoice: Invoice }) => {
                 )}
               </td>
               <td className={numberCell}>{quantity}</td>
-              <td className={numberCell}>{formatNumber(product.priceCents)}</td>
+              <td className={numberCell}>{formatNumber(product.price)}</td>
               <td className={numberCell}>
-                {product.discountCents > 0 ? formatNumber(product.discountCents) : '0'}
+                {product.discount > 0 ? formatNumber(product.discount) : '0'}
               </td>
               <td className={numberCell}>{product.vatRate}%</td>
               <td className={`${cell} whitespace-nowrap`}>
                 <span className="text-gray-500">
-                  {formatAmount(subtotalCents)} + {formatAmount(vatCents)} ={' '}
+                  {formatAmount(subtotal)} + {formatAmount(vat)} ={' '}
                 </span>
-                <span className="font-medium">{formatAmount(totalCents)}</span>
+                <span className="font-medium">{formatAmount(total)}</span>
               </td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          {totals.map(({ label, cents }) => (
+          {totals.map(({ label, amount }) => (
             <tr key={label}>
-              <td colSpan={5} className={numberCell}>
+              <th scope="row" colSpan={5} className={`${numberCell} font-normal`}>
                 {label}
-              </td>
-              <td className={`${cell} font-semibold`}>{formatAmount(cents)}</td>
+              </th>
+              <td className={`${cell} font-semibold`}>{formatAmount(amount)}</td>
             </tr>
           ))}
         </tfoot>

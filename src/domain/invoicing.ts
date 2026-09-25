@@ -1,64 +1,69 @@
-import { calculateLine, calculateTotals, unitNetCents } from './pricing'
-import { DEFAULT_INVOICE_RULES } from './types'
-import type { CartItem, Invoice, InvoiceLine, InvoiceRules, Order, Product } from './types'
+import { toMoney } from './money'
+import { calculateLine, calculateLines, calculateTotals, unitTotal } from './pricing'
+import type { CartItem, Invoice, InvoiceRules, LineItem, Money, Order, Product } from './types'
+
+export const DEFAULT_INVOICE_RULES: InvoiceRules = {
+  maxInvoiceTotal: toMoney(500),
+  maxQuantityPerLine: 50,
+}
 
 interface PendingItem extends CartItem {
   index: number
-  unitAmount: number
+  unitAmount: Money
 }
 
 interface OpenInvoice {
-  capacity: number
+  capacity: Money
   quantities: Map<number, number>
 }
-
-const toUnitAmount = (product: Product): number =>
-  unitNetCents(product) * (100 + product.vatRate)
 
 export const exceedsInvoiceLimit = (
   product: Product,
   rules: InvoiceRules = DEFAULT_INVOICE_RULES,
-): boolean => toUnitAmount(product) > rules.maxInvoiceTotalCents * 100
+): boolean => unitTotal(product) > rules.maxInvoiceTotal
 
 const mergeItems = (items: CartItem[]): CartItem[] => {
   const merged = new Map<string, CartItem>()
-  for (const item of items) {
-    if (item.quantity <= 0) continue
-    const existing = merged.get(item.product.id)
-    merged.set(item.product.id, {
-      product: item.product,
-      quantity: (existing?.quantity ?? 0) + item.quantity,
+  for (const { product, quantity } of items) {
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      throw new RangeError(`Invalid quantity ${quantity} for "${product.name}"`)
+    }
+    if (quantity === 0) continue
+    merged.set(product.id, {
+      product,
+      quantity: (merged.get(product.id)?.quantity ?? 0) + quantity,
     })
   }
   return [...merged.values()]
 }
 
-const buildInvoice = (lines: InvoiceLine[]): Omit<Invoice, 'number'> => ({
-  lines,
-  ...calculateTotals(lines),
-})
+const assertValidRules = ({ maxQuantityPerLine }: InvoiceRules) => {
+  if (!Number.isInteger(maxQuantityPerLine) || maxQuantityPerLine < 1) {
+    throw new RangeError(`maxQuantityPerLine must be a positive integer, got ${maxQuantityPerLine}`)
+  }
+}
 
 export const splitIntoInvoices = (
   items: CartItem[],
   rules: InvoiceRules = DEFAULT_INVOICE_RULES,
 ): Invoice[] => {
-  const maxAmount = rules.maxInvoiceTotalCents * 100
+  assertValidRules(rules)
   const pending: PendingItem[] = mergeItems(items).map((item, index) => ({
     ...item,
     index,
-    unitAmount: toUnitAmount(item.product),
+    unitAmount: unitTotal(item.product),
   }))
 
-  const invoices: Omit<Invoice, 'number'>[] = []
+  const groups: LineItem[][] = []
 
-  for (const item of pending.filter((p) => p.unitAmount > maxAmount)) {
+  for (const item of pending.filter((p) => exceedsInvoiceLimit(p.product, rules))) {
     for (let i = 0; i < item.quantity; i++) {
-      invoices.push(buildInvoice([calculateLine(item.product, 1)]))
+      groups.push([calculateLine(item.product, 1)])
     }
   }
 
   const regular = pending
-    .filter((p) => p.unitAmount <= maxAmount)
+    .filter((p) => !exceedsInvoiceLimit(p.product, rules))
     .sort((a, b) => a.unitAmount - b.unitAmount)
 
   const bins: OpenInvoice[] = []
@@ -74,7 +79,7 @@ export const splitIntoInvoices = (
 
       let bin = bins.find((b) => room(b) > 0)
       if (!bin) {
-        bin = { capacity: maxAmount, quantities: new Map() }
+        bin = { capacity: rules.maxInvoiceTotal, quantities: new Map() }
         bins.push(bin)
       }
 
@@ -86,13 +91,14 @@ export const splitIntoInvoices = (
   }
 
   for (const bin of bins) {
-    const lines = [...bin.quantities]
-      .sort(([a], [b]) => a - b)
-      .map(([index, quantity]) => calculateLine(pending[index].product, quantity))
-    invoices.push(buildInvoice(lines))
+    groups.push(
+      [...bin.quantities]
+        .sort(([a], [b]) => a - b)
+        .map(([index, quantity]) => calculateLine(pending[index].product, quantity)),
+    )
   }
 
-  return invoices.map((invoice, i) => ({ ...invoice, number: i + 1 }))
+  return groups.map((lines, index) => ({ number: index + 1, lines, ...calculateTotals(lines) }))
 }
 
 export const createOrder = (
@@ -100,11 +106,6 @@ export const createOrder = (
   items: CartItem[],
   rules: InvoiceRules = DEFAULT_INVOICE_RULES,
 ): Order => {
-  const invoices = splitIntoInvoices(items, rules)
-  return {
-    id,
-    items: mergeItems(items),
-    invoices,
-    ...calculateTotals(invoices),
-  }
+  const lines = calculateLines(mergeItems(items))
+  return { id, lines, invoices: splitIntoInvoices(items, rules), ...calculateTotals(lines) }
 }

@@ -10,7 +10,7 @@ export const CheckoutSteps = ({ current }: { current: CheckoutStep }) => {
   const currentIndex = STEPS.findIndex((step) => step.id === current)
 
   return (
-    <ol className="mb-6 flex flex-wrap items-center gap-2 text-sm">
+    <ol className="mb-6 flex flex-wrap items-center gap-2 text-sm print:hidden">
       {STEPS.map((step, index) => (
         <li
           key={step.id}

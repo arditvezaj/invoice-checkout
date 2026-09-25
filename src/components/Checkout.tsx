@@ -3,63 +3,81 @@ import { createOrder } from '../domain/invoicing'
 import { formatMoney } from '../domain/money'
 import type { Order } from '../domain/types'
 import { formatItemCount } from '../domain/units'
-import { useCart } from '../state/cartContext'
+import { useCart, useCartActions } from '../state/cartContext'
+import { Button } from './Button'
 import { Cart } from './Cart'
 import { CheckoutSteps } from './CheckoutSteps'
-import type { CheckoutStep } from './CheckoutSteps'
 import { OrderConfirmation } from './OrderConfirmation'
 import { OrderReview } from './OrderReview'
 import { ProductCatalog } from './ProductCatalog'
 
-export const Checkout = () => {
-  const { items, itemCount, totalCents, clearCart } = useCart()
-  const [step, setStep] = useState<CheckoutStep>('shop')
-  const [order, setOrder] = useState<Order | null>(null)
-  const [orderNumber, setOrderNumber] = useState(0)
+type CheckoutState =
+  | { step: 'shop' }
+  | { step: 'review'; order: Order }
+  | { step: 'complete'; order: Order }
 
-  const goTo = (next: CheckoutStep) => {
-    setStep(next)
+export const Checkout = () => {
+  const { items, itemCount, total } = useCart()
+  const { clearCart } = useCartActions()
+  const [state, setState] = useState<CheckoutState>({ step: 'shop' })
+  const [placedOrders, setPlacedOrders] = useState(0)
+
+  const goTo = (next: CheckoutState) => {
+    setState(next)
     window.scrollTo(0, 0)
   }
 
-  const placeOrder = () => {
-    const nextNumber = orderNumber + 1
-    setOrder(createOrder(String(nextNumber), items))
-    setOrderNumber(nextNumber)
+  const reviewOrder = () =>
+    goTo({ step: 'review', order: createOrder(String(placedOrders + 1), items) })
+
+  const placeOrder = (order: Order) => {
+    setPlacedOrders((count) => count + 1)
     clearCart()
-    goTo('complete')
+    goTo({ step: 'complete', order })
   }
 
-  const startNewOrder = () => {
-    setOrder(null)
-    goTo('shop')
-  }
+  const backToShop = () => goTo({ step: 'shop' })
 
   return (
     <>
-      <CheckoutSteps current={step} />
+      <CheckoutSteps current={state.step} />
 
-      {step === 'shop' && (
+      {state.step === 'shop' && (
         <>
-          <a
-            href="#cart"
-            className="mb-4 block rounded-lg border border-gray-300 bg-white px-3 py-2 text-center text-sm font-medium lg:hidden"
-          >
-            View cart · {formatItemCount(itemCount)} · {formatMoney(totalCents)}
-          </a>
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <ProductCatalog />
-            <Cart onCheckout={() => goTo('review')} />
+            <Cart onCheckout={reviewOrder} />
           </div>
+
+          {itemCount > 0 && (
+            <>
+              <div className="h-20 lg:hidden" />
+              <div className="fixed inset-x-0 bottom-0 z-10 border-t border-gray-200 bg-white px-4 py-3 shadow-lg lg:hidden">
+                <div className="flex items-center justify-between gap-3">
+                  <a href="#cart" className="min-w-0 text-sm">
+                    <span className="block font-semibold">{formatMoney(total)}</span>
+                    <span className="block text-gray-500 underline">
+                      {formatItemCount(itemCount)} · View cart
+                    </span>
+                  </a>
+                  <Button onClick={reviewOrder}>Checkout</Button>
+                </div>
+              </div>
+            </>
+          )}
         </>
       )}
 
-      {step === 'review' && (
-        <OrderReview onBack={() => goTo('shop')} onPlaceOrder={placeOrder} />
+      {state.step === 'review' && (
+        <OrderReview
+          order={state.order}
+          onBack={backToShop}
+          onPlaceOrder={() => placeOrder(state.order)}
+        />
       )}
 
-      {step === 'complete' && order && (
-        <OrderConfirmation order={order} onNewOrder={startNewOrder} />
+      {state.step === 'complete' && (
+        <OrderConfirmation order={state.order} onNewOrder={backToShop} />
       )}
     </>
   )

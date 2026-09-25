@@ -18,6 +18,9 @@ export const MAX_QUANTITY = 9999
 export const isValidQuantity = (quantity: number) =>
   Number.isInteger(quantity) && quantity > 0 && quantity <= MAX_QUANTITY
 
+export const parseQuantity = (value: string): number =>
+  /^\d+$/.test(value.trim()) ? Number(value) : NaN
+
 const withoutProduct = (items: CartItem[], productId: string) =>
   items.filter((item) => item.product.id !== productId)
 
